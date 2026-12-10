@@ -1,0 +1,26 @@
+name: Skill version maintenance
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  version-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Run real Git repository version tests
+        run: python -B scripts/test_skill_version.py
+      - name: Validate Skill coverage and dated changelog
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python -B scripts/check_skill_version.py --validate --base "$BASE_SHA"
