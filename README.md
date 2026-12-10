@@ -16,6 +16,10 @@ Co-Mathematician (Co-Math) gives each research question its own project. Discuss
 
 **The recommended way to install Co-Math is to ask your coding agent.** You do not need to enter each terminal command yourself. The browser is an optional reading view and needs no additional model configuration.
 
+## Changelog
+
+- **2026-12-10** — Add Git Tree SHA version checks, local-change protection, task version records, and CI validation for Skills.
+
 ## Inside the Workbench
 
 <p align="center">
@@ -610,3 +614,8 @@ npm run build
 This project draws on public design principles from Google DeepMind's [AI Co-Mathematician paper](https://arxiv.org/abs/2605.06651). It is not a reproduction of that system.
 
 MIT. See `LICENSE`. Bundled brand and PDF assets retain their original licenses; see [third-party assets](docs/third-party-assets.md).
+
+
+## Skill Version Maintenance
+
+Keep the full Git checkout and existing linked installation. Run `scripts/check_skill_version.py` with Python 3.10+ and Git, passing `--skill` with the absolute SKILL.md path and `--task-dir` with a task record directory outside the installed repository. Checks only fetch Git objects; updates require approval and the selected version remains fixed during a task. Copies without Git history cannot establish a source version. Add one dated changelog sentence to every root README when changing Skills; CI verifies coverage and changelog entries.

@@ -1,0 +1,21 @@
+{
+  "repository": "VeryMath/co-mathematician",
+  "ref": "main",
+  "skills": {
+    ".agents/skills/co-mathematician/SKILL.md": ".agents/skills/co-mathematician",
+    "skills/SKILL.md": "skills"
+  },
+  "dependencies": {
+    ".agents/skills/co-mathematician": [
+      "skills",
+      "harness"
+    ],
+    "skills": [
+      "harness"
+    ]
+  },
+  "readmes": [
+    "README.md",
+    "README.zh-CN.md"
+  ]
+}

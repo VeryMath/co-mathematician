@@ -85,3 +85,5 @@ benchmarks/**/outputs/
 benchmarks/**/artifacts/
 results/
 artifacts/
+
+.verification/
