@@ -1,7 +1,8 @@
-"""Readable presentation of the existing goals file; no lifecycle changes."""
 from __future__ import annotations
 
 import yaml
+
+from .goals import approval_issue
 
 
 def words(value) -> str:
@@ -36,7 +37,17 @@ def goals_document(content: str) -> dict:
                 value = prose(goal.get(key))
                 if value:
                     details.append({"label": label, "content": value})
-            items.append({"id": words(goal.get("id")) or str(position + 1), "title": words(goal.get("title")) or f"目标 {position + 1}", "status": words(goal.get("status")), "details": details})
+            key = words(goal.get("id")) or str(position + 1)
+            status = words(goal.get("status"))
+            if status == "approved" and approval_issue(goal, key, data):
+                status = "needs_confirmation"
+            decision = goal.get("approval", {})
+            if status == "approved" and decision:
+                details.append({"label": "确认人和时间", "content": f"{decision['by']} · {decision['confirmed_at']}"})
+            if goal.get("required_claims"):
+                details.append({"label": "必需结论", "content": "、".join(goal["required_claims"])})
+            items.append({"id": key, "title": words(goal.get("title")) or key,
+                          "revision": goal.get("revision", 1), "status": status, "details": details})
         result["goalsView"] = {
             "question": words(question.get("text")), "questionStatus": words(question.get("status")),
             "language": words(language.get("project_docs_language")) or words(language.get("notes_language")), "goals": items,

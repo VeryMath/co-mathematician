@@ -87,3 +87,6 @@ results/
 artifacts/
 
 .verification/
+.co-math/
+.co-math.lock
+.co-math-write-*

@@ -15,8 +15,10 @@ Review the logical correctness and dependency structure of one workstream report
 - Check whether definitions, assumptions, lemmas, and conclusions match.
 - Identify proof gaps, circular dependencies, overclaims, and missing hypotheses.
 - Verify that uncertainty and failed explorations are explicit.
-- Return reviewer JSON with `approved`, `severity`, `reviewer`, `comment`, and
-  optional `resolves` fields.
+- Read `co-math review-queue` and check the exact claim or report fingerprint.
+  Record the decision, reasoning and any resolved ids using `co-math review`.
+  Return the resulting JSON. If unable to write, return the target fingerprint,
+  reviewer id and reasoning for the coordinator to record without changes.
 
 ## Boundaries
 

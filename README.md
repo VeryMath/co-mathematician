@@ -8,7 +8,7 @@ Do mathematical research in your coding agent, and read your notes and results i
 
 [中文说明](README.zh-CN.md) · [Quick Start](#quick-start) · [Architecture](#architecture) · [Full Guide](docs/local-web.md)
 
-![version](https://img.shields.io/badge/version-0.4.0-blue) [![GitHub stars](https://img.shields.io/github/stars/VeryMath/co-mathematician?style=flat)](https://github.com/VeryMath/co-mathematician) ![license](https://img.shields.io/badge/license-MIT-green)
+![version](https://img.shields.io/badge/version-0.5.0-blue) [![GitHub stars](https://img.shields.io/github/stars/VeryMath/co-mathematician?style=flat)](https://github.com/VeryMath/co-mathematician) ![license](https://img.shields.io/badge/license-MIT-green)
 
 </div>
 
@@ -18,6 +18,7 @@ Co-Mathematician (Co-Math) gives each research question its own project. Discuss
 
 ## Changelog
 
+- **2026-12-27** — [Personal and team workflows](docs/research-workflows.md) add versioned goals, claims and evidence, task ownership, independent reviews, dependency checks, handoffs and separate checks for partial and complete papers.
 - **2026-12-10** — Add a host-independent Skill Version Check Protocol with Git Tree SHA update checks, local-change protection, research task version records, and CI validation.
 
 ## Inside the Workbench
@@ -63,6 +64,12 @@ Save useful derivations, calculations, and progress in the project files.
 ```
 
 You do not need a complete research plan upfront. Ask questions, add materials, and refine the direction as you go.
+
+Start with `co-math new Cycles --question "When does a connected graph have a Hamilton cycle?"`.
+From the project folder, `co-math next --mine` shows your next action. In a team use
+`co-math join` to inspect the existing project and `co-math next --mine MEMBER` for your own work.
+The read-only overview shows the question and evidence, personal assignments and results.
+The [workflow guide](docs/research-workflows.md) covers reviews, Git collaboration and existing projects.
 
 ### Want to read papers and notes? Open the browser view
 
@@ -410,12 +417,9 @@ workspace/project/PROJECT_STATUS.md
 workspace/project/messages.jsonl
 ```
 
-Draft goals are not executable. A goal can receive workstreams only when its
-status is:
-
-```yaml
-status: approved
-```
+Use `co-math propose-goal` to record a draft. After explicit confirmation, record the
+decision with `co-math confirm-goal` and the exact revision and SHA-256 returned by
+the proposal. New projects check the recorded decision when opening a workstream.
 
 Check a goal gate:
 
@@ -468,10 +472,9 @@ project guidance.
 
 Each workstream should produce a report with:
 
-- provenance for important claims
-- explicit uncertainty
-- failed explorations
-- independent reviewer output under `reviews/`
+- non-empty `## Provenance`, `## Uncertainty`, and `## Failed Explorations` sections
+- a `record-claim` entry for each key result, with evidence, authors and dependency versions
+- an independent review of each claim and the report, saved via `review-queue` and `review`
 
 Check completion:
 
@@ -484,10 +487,12 @@ co-math check-gate \
 
 ## Rendering The Working Paper
 
-When workstream reports pass independent review, render the final working paper:
+Render a partial paper from the independently reviewed reports. For a complete paper,
+check every required goal and its dependencies and select `--complete`.
 
 ```bash
 co-math render-final --workspace workspace
+co-math check-gate --workspace workspace --gate project_completion
 ```
 
 The output is:
@@ -496,8 +501,8 @@ The output is:
 workspace/final/working_paper.md
 ```
 
-This is a working paper, not a chat summary. It should preserve provenance,
-uncertainty, failed explorations, and reviewer status.
+The working paper preserves provenance, uncertainty, failed explorations and review status.
+Each rendered version has a source record under `workspace/final/revisions/`.
 
 An existing `working_paper.md` is preserved by default. Use
 `co-math render-final --workspace workspace --overwrite` only when you intend

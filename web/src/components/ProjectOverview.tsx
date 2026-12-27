@@ -1,5 +1,6 @@
 import type { Project } from '../api';
 import { MathText } from './MathText';
+import { ResearchViews } from './ResearchViews';
 
 const reviewLabels = {
   reviewed: '报告审查通过',
@@ -13,7 +14,9 @@ export function ProjectOverview({ project, workspace, onOpen }: {
   onOpen: (path: string) => void;
 }) {
   const entries = [
-    { title: '工作论文', path: project.working_paper },
+    { title: project.paper_status === 'complete' ? '完整工作稿' :
+      project.paper_status === 'partial' ? '部分工作稿' :
+      project.paper_status === 'needs_review' ? '工作稿（来源待复核）' : '工作稿（未核对版本）', path: project.working_paper },
     { title: '论文提纲', path: project.paper_outline },
     { title: '最近笔记', path: project.latest_note },
   ].filter((item): item is { title: string; path: string } => Boolean(item.path));
@@ -24,6 +27,7 @@ export function ProjectOverview({ project, workspace, onOpen }: {
         <h2>研究问题</h2>
         <MathText>{project.question || '等待记录研究问题。'}</MathText>
       </section>
+      {project.research && <ResearchViews key={project.id} research={project.research} workspace={workspace} onOpen={onOpen}/>}
       <dl className="overview-progress">
         <div><dt>最近进展</dt><dd><MathText>{project.recent_update || '暂无进展记录。'}</MathText></dd></div>
         <div><dt>未解决问题</dt><dd><MathText>{project.open_question || '暂无问题记录。'}</MathText></dd></div>

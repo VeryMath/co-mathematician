@@ -1,14 +1,20 @@
 from __future__ import annotations
 
-import json
+from collections import Counter
+import hashlib
+import math
 import re
-import yaml
+import unicodedata
 from pathlib import Path
 from typing import Any
 
-from .schemas import utc_timestamp
+import frontmatter
+from markdown_it import MarkdownIt
 
-SKILL_ROOT = Path(".agents") / "skills"
+from .records import edit_workspace, local, read_record, write_record, write_text
+from .schemas import utc_timestamp
+from .skill_sources import SKILL_ROOT, discover, locked_entry
+
 REGISTRY_JSON = "skill_registry.json"
 REGISTRY_MD = "SKILL_REGISTRY.md"
 
@@ -33,29 +39,24 @@ def refresh_skill_registry(
     workspace: str | Path,
     *,
     repo_root: str | Path = ".",
+    task: str = "",
 ) -> dict[str, Any]:
-    root = Path(repo_root)
-    skill_root = root / SKILL_ROOT
-    skills = [
-        _skill_entry(path, root)
-        for path in sorted(skill_root.rglob("SKILL.md"), key=lambda item: item.as_posix())
-        if not any(part.startswith(".") and part != ".agents" for part in path.parts)
-    ]
-    skills.sort(key=lambda item: item["name"])
-
+    skills = [_skill_entry(path, info) for path, info in discover(Path(repo_root), task=task)]
+    skills.sort(key=lambda item: (item["name"], item["path"]))
+    names = Counter(item["name"] for item in skills)
+    for item in skills:
+        if names[item["name"]] > 1:
+            item["ambiguous"] = True
     registry = {
         "generated_at": utc_timestamp(),
         "skill_root": SKILL_ROOT.as_posix(),
+        "task": task,
         "skills": skills,
     }
-
-    project = Path(workspace) / "project"
-    project.mkdir(parents=True, exist_ok=True)
-    (project / REGISTRY_JSON).write_text(
-        json.dumps(registry, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-    )
-    (project / REGISTRY_MD).write_text(_registry_markdown(registry), encoding="utf-8")
+    with edit_workspace(workspace) as root:
+        project = local(root, "project")
+        write_record(project / REGISTRY_JSON, registry, replace=True)
+        write_text(project / REGISTRY_MD, _registry_markdown(registry), replace=True)
     return registry
 
 
@@ -65,127 +66,147 @@ def suggest_skills(
     *,
     repo_root: str | Path = ".",
     refresh: bool = False,
-    limit: int = 5,
+    limit: int = 3,
+    task: str = "",
 ) -> list[dict[str, Any]]:
+    if limit < 1:
+        raise ValueError("Expected a positive limit")
     registry = (
-        refresh_skill_registry(workspace, repo_root=repo_root)
+        refresh_skill_registry(workspace, repo_root=repo_root, task=task)
         if refresh
         else load_skill_registry(workspace)
     )
-    query_tokens = _tokens(query)
-    if not query_tokens:
+    if registry.get("task", "") != task:
+        raise ValueError("The saved directory belongs to a different task. Refresh it.")
+    query = _normalize(query)
+    if not query:
         return []
 
-    matches = []
-    for skill in registry.get("skills", []):
-        score = _score_skill(skill, query, query_tokens)
-        if score <= 0:
+    documents = [_document(s) for s in registry["skills"]]
+    counts = Counter(word for doc in documents for word in doc)
+    weights = {word: 1 + math.log((len(documents)+1)/(total+1)) for word, total in counts.items()}
+    terms = _terms(query)
+    translated = {word for phrase, aliases in COMMON_CJK_MATH_ALIASES.items()
+                  if phrase in query for word in aliases if word not in query}
+    matches: list[dict] = []
+    for skill, doc in zip(registry["skills"], documents):
+        name = _normalize(skill["name"])
+        catalog = skill.get("catalog", {})
+        labels = [name, *(_normalize(catalog.get(k, "")) for k in ("zh", "en"))]
+        aliases = [_normalize(alias) for alias in catalog.get("aliases", [])]
+        exact = query in labels
+        phrase = next((v for v in labels + aliases if len(v) > 1 and v in query), "")
+        common = terms & doc.keys()
+        if not (exact or phrase or common):
             continue
-        match = dict(skill)
-        match["score"] = score
+        ordered = sorted(common, key=lambda w: (-weights[w] * doc[w], w))
+        score = sum(weights[w]**2 * doc[w] * (0.2 if w in translated and catalog else 1)
+                    for w in ordered)
+        length = math.sqrt(sum((weights[w]*boost)**2 for w, boost in doc.items()))
+        score = score / max(length, 1)
+        if not (exact or phrase) and (score < 0.22 or
+                (len(common) == 1 and counts[ordered[0]] > max(2, len(documents)/3))):
+            continue
+        priority = 10000 if exact else 1000 if name == phrase else 100 if query in aliases else 0
+        if not exact and any(len(word) > 1 and word in query for word in
+                             _normalize(catalog.get("keywords", "")).split()):
+            score += 0.8
+        match = dict(skill, score=round(priority + (4 if phrase else 0) + score, 4),
+                     matched=[phrase] if phrase else ordered[:5])
+        language = "zh" if re.search(r"[\u3400-\u9fff]", query) else "en"
+        for field in ("use", "input", "check", "exclude", "runtime"):
+            match[field] = catalog.get(f"{field}_{language}", "")
+        match["use"] = match["use"] or skill.get("description", "")
         matches.append(match)
 
-    matches.sort(key=lambda item: (-item["score"], item["name"]))
+    matches.sort(key=lambda item: (-item["score"], item["name"], item["path"]))
     return matches[:limit]
 
 
 def load_skill_registry(workspace: str | Path) -> dict[str, Any]:
-    path = Path(workspace) / "project" / REGISTRY_JSON
+    path = local(Path(workspace), Path("project") / REGISTRY_JSON)
     if not path.exists():
         return {"skill_root": SKILL_ROOT.as_posix(), "skills": []}
-    data = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(data, dict):
-        return {"skill_root": SKILL_ROOT.as_posix(), "skills": []}
-    data.setdefault("skills", [])
-    data.setdefault("skill_root", SKILL_ROOT.as_posix())
+    data = read_record(path)
+    if not isinstance(data.get("skills"), list):
+        raise ValueError("Invalid skill directory")
     return data
 
 
-def _skill_entry(path: Path, repo_root: Path) -> dict[str, str]:
-    meta, title = parse_skill(path.read_text(encoding="utf-8"))
-    name = meta.get("name") or path.parent.name
-    description = meta.get("description") or ""
-    return {
-        "name": name,
-        "description": description,
-        "title": title or name,
-        "path": _relative_posix(path, repo_root),
-        "directory": _relative_posix(path.parent, repo_root),
-    }
+def _skill_entry(path: Path, info: dict) -> dict:
+    contents = path.read_bytes()
+    meta, title = parse_skill(contents.decode("utf-8-sig"))
+    name = info.get("name") or meta.get("name") or path.parent.name
+    return dict(info, name=name, description=meta.get("description", ""), title=title or name,
+                directory=Path(info["path"]).parent.as_posix(),
+                entry_sha256=hashlib.sha256(contents).hexdigest())
+
+
+def locate(project: Path, skill: str, *, task: str = "", skill_path: str = "") -> tuple[Path, dict]:
+    pinned = locked_entry(project.resolve(strict=True), skill, task)
+    if pinned:
+        path, info = pinned
+        if skill_path and info["path"] != skill_path:
+            raise ValueError(f"Use the recorded location of {skill}")
+        return path, _skill_entry(path, info)
+    matches = []
+    for path, info in discover(project, task=task):
+        if skill_path and info["path"] != skill_path:
+            continue
+        if info.get("name") and info["name"] != skill:
+            continue
+        entry = _skill_entry(path, info)
+        if entry["name"] == skill:
+            matches.append((path, entry))
+    if len(matches) != 1:
+        raise ValueError(f"Found {len(matches)} matches for {skill}. Check sources and --skill-path.")
+    return matches[0]
 
 
 def parse_skill(text: str) -> tuple[dict[str, str], str]:
-    meta: dict[str, str] = {}
-    body = text
-    if text.startswith("---\n"):
-        end = text.find("\n---", 4)
-        if end != -1:
-            frontmatter = text[4:end].strip()
-            body = text[end + 4 :]
-            try:
-                values = yaml.safe_load(frontmatter) or {}
-            except yaml.YAMLError as exc:
-                raise ValueError("Skill 头部格式无法读取") from exc
-            if isinstance(values, dict):
-                meta = {str(key): value for key, value in values.items() if isinstance(value, str)}
-
-    title = ""
-    for line in body.splitlines():
-        if line.startswith("# "):
-            title = line[2:].strip()
-            break
+    values, body = frontmatter.parse(text, handler=frontmatter.YAMLHandler())
+    meta = {str(key): value for key, value in values.items() if isinstance(value, str)}
+    tokens = MarkdownIt().parse(body)
+    title = next((tokens[i+1].content for i, token in enumerate(tokens)
+                  if token.type == "heading_open" and token.tag == "h1"), "")
     return meta, title
 
 
-def _relative_posix(path: Path, root: Path) -> str:
-    try:
-        return path.relative_to(root).as_posix()
-    except ValueError:
-        return path.as_posix()
+def _normalize(text: str) -> str:
+    return " ".join(unicodedata.normalize("NFKC", text).casefold().split())
 
 
-def _score_skill(skill: dict[str, Any], query: str, query_tokens: set[str]) -> int:
-    name = str(skill.get("name", "")).lower()
-    description = str(skill.get("description", "")).lower()
-    title = str(skill.get("title", "")).lower()
-    haystack = f"{name} {title} {description}"
-    haystack_tokens = _tokens(haystack)
-
-    score = len(query_tokens & haystack_tokens)
-    query_lower = str(query).lower()
-    if name and name in query_lower:
-        score += 5
-    for token in query_tokens:
-        if token and token in name:
-            score += 2
-        elif token and token in description:
-            score += 1
-    return score
-
-
-def _tokens(text: str) -> set[str]:
-    tokens = {
-        token
-        for token in re.findall(r"[a-zA-Z0-9][a-zA-Z0-9_-]*", text.lower())
-        if len(token) > 2
-    }
+def _terms(text: str) -> set[str]:
+    tokens = {w for w in re.findall(r"[a-z0-9]+", text) if len(w) > 1}
+    tokens.difference_update("the and that to is for in as or by of an with this can how do when on from".split())
     for run in re.findall(r"[\u3400-\u9fff]+", text):
-        if len(run) > 1:
-            tokens.add(run)
-        tokens.update(
-            run[index : index + 2] for index in range(max(0, len(run) - 1))
-        )
+        for size in (2, 3, 4):
+            tokens.update(run[i:i+size] for i in range(len(run)-size+1))
     for phrase, aliases in COMMON_CJK_MATH_ALIASES.items():
         if phrase in text:
             tokens.update(aliases)
     return tokens
 
 
+def _document(skill: dict) -> dict[str, float]:
+    catalog = skill.get("catalog", {})
+    doc = {}
+    for boost, fields in [
+        (1.0, [skill["description"], skill["title"]]),
+        (1.5, [catalog.get(k, "") for k in ("use_zh", "use_en")]),
+        (2.5, [catalog.get("keywords", ""), *catalog.get("aliases", [])]),
+        (3.0, [skill["name"], catalog.get("zh", ""), catalog.get("en", "")]),
+    ]:
+        for term in _terms(_normalize(" ".join(fields))):
+            doc[term] = boost
+    return doc
+
+
 def _registry_markdown(registry: dict[str, Any]) -> str:
     lines = [
         "# Project Skill Registry",
         "",
-        "Generated by `co-math refresh-skills` from project-local skills.",
+        "Generated by `co-math refresh-skills` from project copies, registered sources and fixed versions.",
         "",
         f"- skill_root: `{registry.get('skill_root', SKILL_ROOT.as_posix())}`",
         f"- generated_at: `{registry.get('generated_at', '')}`",
@@ -202,6 +223,8 @@ def _registry_markdown(registry: dict[str, Any]) -> str:
                 f"### {skill.get('name', '')}",
                 "",
                 f"- path: `{skill.get('path', '')}`",
+                f"- source: {skill['source_status']} {skill.get('commit', '')}",
+                f"- version: {skill.get('version') or 'unversioned'}",
                 f"- description: {skill.get('description', '')}",
                 "",
             ]

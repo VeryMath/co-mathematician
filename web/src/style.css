@@ -59,6 +59,21 @@ html,body,#root{height:100%;overflow:hidden}
 .visualizer .source-document,.visualizer .markdown pre,.visualizer .markdown code,.visualizer .math-fallback{background:#ffffff}
 
 .project-overview{color:#171717;overflow-wrap:anywhere}
+.study-overview{padding:0 0 16px;border-bottom:1px solid var(--line);font-size:13px;line-height:1.8}
+.study-tabs{display:flex;gap:24px;overflow-x:auto;margin:12px 0 18px}
+.study-tabs button{white-space:nowrap;padding:6px 0;color:var(--muted);border-bottom:2px solid transparent}
+.study-tabs button[aria-pressed=true]{border-color:currentColor;color:#171717;font-weight:600}
+.study-overview h2{margin:20px 0 8px}
+.study-overview label{display:flex;align-items:center;gap:14px}
+.study-overview select{width:min(300px,75%);padding:7px 10px}
+.study-row{padding:12px 0;border-bottom:1px solid var(--line)}
+.study-row:last-child{border-bottom:none}
+.study-row summary{cursor:pointer}
+.study-row summary>span,.study-row small{font-size:12px;margin-left:12px;color:var(--muted)}
+.study-row summary>div{margin-top:4px}
+.study-row p{margin:8px 0}
+.study-row button+button{margin-left:14px}
+.study-alert{border-left:2px solid #999;padding-left:12px;color:#565656;font-size:12px}
 .project-overview h1{font:500 32px/1.5 Georgia,"Songti SC",serif;margin:0 0 22px}
 .project-overview h2{font-size:15px;margin:0 0 12px;font-weight:600}
 .overview-question{padding-bottom:22px;border-bottom:1px solid var(--line)}

@@ -4,11 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "co-mathematician-workspace"
-version = "0.4.0"
+version = "0.5.0"
 description = "Lightweight harness for a coding-agent-driven AI Co-Mathematician workspace."
 requires-python = ">=3.10"
 dependencies = [
   "PyYAML>=6.0",
+  "markdown-it-py>=3,<5",
+  "python-frontmatter>=1.1,<2",
   "pypdf>=6.6.2,<7",
   "tomli>=2.0; python_version < '3.11'",
 ]

@@ -16,8 +16,9 @@ report.
 - Verify that every important claim has user-input, source, artifact, computation, proof-sketch, or reviewer provenance.
 - Check that cited references support the exact statements attributed to them.
 - Flag hallucinated, vague, stale, or missing references as blocking when they support central claims.
-- Return reviewer JSON with `approved`, `severity`, `reviewer`, `comment`, and
-  optional `resolves` fields.
+- Check the fingerprint from `co-math review-queue`, verify the cited version,
+  location and scope, and use `co-math review`. Return the resulting JSON. If
+  unable to write, return the exact fingerprint, reviewer id and reasoning.
 
 ## Boundaries
 

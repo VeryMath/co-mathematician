@@ -3,6 +3,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from .records import edit_workspace, local, required, snapshot, write_text
+from .skills import locate
+from .workspace import task_record
 from .schemas import (
     VALID_SKILL_HANDOFF_MODES,
     SkillHandoffRecord,
@@ -19,32 +22,38 @@ def record_skill_handoff(
     query: str = "",
     skill_path: str = "",
     status: str = "active",
+    repo_root: str | Path = ".",
+    task: str = "",
+    workstream: str = "",
+    outputs: list[str] | None = None,
+    programs: list[str] | None = None,
 ) -> SkillHandoffRecord:
     if mode not in VALID_SKILL_HANDOFF_MODES:
         raise ValueError(f"Unsupported skill handoff mode: {mode}")
 
-    record: SkillHandoffRecord = {
-        "timestamp": utc_timestamp(),
-        "skill": skill,
-        "mode": mode,
-        "status": status,
-        "reason": reason,
-        "query": query,
-        "skill_path": skill_path,
-    }
-
-    project = Path(workspace) / "project"
-    project.mkdir(parents=True, exist_ok=True)
-    jsonl_path = project / "skill_handoffs.jsonl"
-    with jsonl_path.open("a", encoding="utf-8") as handle:
-        handle.write(json.dumps(record, ensure_ascii=False) + "\n")
-
-    _write_markdown(project / "SKILL_HANDOFFS.md", read_skill_handoffs(workspace))
+    with edit_workspace(workspace) as root:
+        path, source = locate(Path(repo_root), skill, task=task, skill_path=skill_path)
+        source.pop("catalog", None)
+        source.pop("description", None)
+        record: SkillHandoffRecord = {
+            "timestamp": utc_timestamp(), "skill": skill, "mode": mode,
+            "status": required(status, "Status"), "reason": required(reason, "Reason"),
+            "query": query, "skill_path": source["path"], "source": source, "task": task,
+            "programs": [snapshot(path.parent, p) for p in programs or []],
+            "outputs": [snapshot(root, p) for p in outputs or []],
+            "workstream": workstream,
+            "workstream_revision": task_record(root, workstream).get("revision", 0) if workstream else None,
+        }
+        records = [*read_skill_handoffs(root), record]
+        project = local(root, "project")
+        content = "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records)
+        write_text(project / "skill_handoffs.jsonl", content, replace=True)
+        _write_markdown(project / "SKILL_HANDOFFS.md", records)
     return record
 
 
 def read_skill_handoffs(workspace: str | Path) -> list[SkillHandoffRecord]:
-    path = Path(workspace) / "project" / "skill_handoffs.jsonl"
+    path = local(Path(workspace), "project/skill_handoffs.jsonl")
     if not path.exists():
         return []
     records: list[SkillHandoffRecord] = []
@@ -77,4 +86,13 @@ def _write_markdown(path: Path, records: list[SkillHandoffRecord]) -> None:
                 "",
             ]
         )
-    path.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
+        if "source" in record:
+            source = record["source"]
+            lines.extend([f"- source: {source['source_status']} {source.get('commit', '')}",
+                          f"- version: {source.get('version') or 'unversioned'}",
+                          f"- lock: {source.get('lock_revision', '')}",
+                          f"- workstream: {record['workstream']} {record['workstream_revision'] or ''}"])
+            for group in ("programs", "outputs"):
+                lines.extend(f"- {group}: `{r['path']}` `{r['sha256']}`" for r in record[group])
+            lines.append("")
+    write_text(path, "\n".join(lines).rstrip() + "\n", replace=True)
