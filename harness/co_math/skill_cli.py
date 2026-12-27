@@ -94,15 +94,19 @@ def _suggest(args):
     if args.json:
         print(json.dumps(matches, ensure_ascii=False, indent=2))
     elif not matches:
-        print("No suitable skill found. Record sources and check the result manually.")
+        print("没有找到合适的方法。请补充数学对象、要检查的结论或所需产物。"
+              if not args.query.isascii() else
+              "No suitable skill found. Specify the mathematical object, claim or expected output.")
         return 1
     else:
         for match in matches:
             print(f"{match['name']}  [{match.get('source_status', 'unverified')}]  {match['path']}")
-            print("  Matched", ", ".join(match["matched"]))
+            zh = not args.query.isascii()
+            print("  匹配内容" if zh else "  Matched", ", ".join(match["matched"]))
+            labels = {"use":"用途", "input":"所需材料", "check":"核对方式", "exclude":"应避免", "runtime":"运行条件"}
             for field in ("use", "input", "check", "exclude", "runtime"):
                 if match[field]:
-                    print(" ", field, "·", match[field])
+                    print(" ", labels[field] if zh else field, "·", match[field])
     return 0
 
 

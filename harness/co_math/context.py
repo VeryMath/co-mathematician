@@ -177,6 +177,12 @@ def render_resume(summary: Mapping[str, object]) -> str:
         lines.append(f"Blocked by: {summary['blocker']}")
     if summary.get("latest_note"):
         lines.append(f"Latest note (relative to project): {summary['latest_note']}")
+    for item in summary.get("research", {}).get("methods", [])[-3:]:
+        version = item["commit"][:12] or item["version"] or item["source_status"]
+        task = " --task " + item["task"] if item["task"] else ""
+        lines.append(f"Method: {item['name']} {version}{task}")
+        lines.extend("  workspace/" + output["path"] for output in item["outputs"])
+        lines.extend("  Review: " + issue for issue in item["issues"])
     for claim in summary.get("research", {}).get("claims", []):
         lines.append(f"{claim['id']}@{claim['revision']} ({claim['judgment']}, {claim['review_status']}): "
                      f"{claim['statement']} ({claim['path']})")

@@ -17,6 +17,7 @@ Co-Mathematician (Co-Math) gives each research question its own project. Discuss
 **The recommended way to install Co-Math is to ask your coding agent.** You do not need to enter each terminal command yourself. The browser is an optional reading view and needs no additional model configuration.
 
 ## Changelog
+- **2026-12-27** — Surface the latest method outputs, task pins and changed evidence on resume and in the project overview.
 
 - **2026-12-27** — [Personal and team workflows](docs/research-workflows.md) add versioned goals, claims and evidence, task ownership, independent reviews, dependency checks, handoffs and separate checks for partial and complete papers.
 - **2026-12-10** — Add a host-independent Skill Version Check Protocol with Git Tree SHA update checks, local-change protection, research task version records, and CI validation.

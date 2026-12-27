@@ -81,17 +81,21 @@ def _write_markdown(path: Path, records: list[SkillHandoffRecord]) -> None:
                 f"- mode: `{record['mode']}`",
                 f"- status: `{record['status']}`",
                 f"- skill_path: `{record['skill_path']}`",
-                f"- query: {record['query']}",
+                *([f"- query: {record['query']}"] if record["query"] else []),
                 f"- reason: {record['reason']}",
                 "",
             ]
         )
         if "source" in record:
             source = record["source"]
-            lines.extend([f"- source: {source['source_status']} {source.get('commit', '')}",
-                          f"- version: {source.get('version') or 'unversioned'}",
-                          f"- lock: {source.get('lock_revision', '')}",
-                          f"- workstream: {record['workstream']} {record['workstream_revision'] or ''}"])
+            lines.extend([f"- source: {source['source_status']} {source.get('commit', '')}".rstrip(),
+                          f"- version: {source.get('version') or 'unversioned'}"])
+            if record.get("task"):
+                lines.append(f"- task: {record['task']}")
+            if source.get("lock_revision"):
+                lines.append(f"- lock: {source['lock_revision']}")
+            if record.get("workstream"):
+                lines.append(f"- workstream: {record['workstream']} {record['workstream_revision']}")
             for group in ("programs", "outputs"):
                 lines.extend(f"- {group}: `{r['path']}` `{r['sha256']}`" for r in record[group])
             lines.append("")

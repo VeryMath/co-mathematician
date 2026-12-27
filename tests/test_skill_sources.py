@@ -69,6 +69,12 @@ class MethodDirectoryTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 record_skill_handoff(self.workspace, **arguments, outputs=[path])
         self.assertEqual([record], read_skill_handoffs(self.workspace))
+        self.assertIn(output, self.command("resume").stdout)
+        project_data = json.loads(self.command("status", "--json").stdout)
+        self.assertEqual([], project_data["research"]["methods"][0]["issues"])
+        (self.workspace / output).rename(self.workspace / "project/earlier-status.md")
+        changed = json.loads(self.command("status", "--json").stdout)
+        self.assertIn("Missing source", changed["research"]["methods"][0]["issues"][0])
         archive_project(self.project)
         with self.assertRaisesRegex(ValueError, "archived"):
             record_skill_handoff(self.workspace, **arguments)

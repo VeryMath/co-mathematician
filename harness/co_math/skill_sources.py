@@ -153,10 +153,18 @@ def _local_entries(project: Path):
             if path.is_file():
                 info = {"path": path.relative_to(project).as_posix(),
                         "source_status": "unverified", "catalog": {}}
-                if (package.name == "co-mathematician"
-                        and path.read_text(encoding="utf-8") == skill_text()):
-                    info.update(repository="VeryMath/co-mathematician", version=TOOL_VERSION,
-                                source_status="bundled", catalog=COORDINATOR)
+                if package.name == "co-mathematician":
+                    original = path.read_bytes()
+                    if original == skill_text().encode():
+                        info.update(repository="VeryMath/co-mathematician", version=TOOL_VERSION,
+                                    source_status="bundled", catalog=COORDINATOR)
+                    elif flat and group.parent == directory:
+                        marker = local(project, "workspace/project/format.json")
+                        if marker.is_file():
+                            record = read_record(marker)
+                            if record.get("guidance_sha256") == hashlib.sha256(original).hexdigest():
+                                info.update(repository="VeryMath/co-mathematician", version=record["guidance_version"],
+                                            source_status="recorded", catalog=COORDINATOR)
                 yield path, info
 
 

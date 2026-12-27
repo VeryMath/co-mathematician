@@ -101,7 +101,8 @@ def create_project(
                    outcome=outcome, reconsider=reconsider)
     write_project_agent_files(root)
     write_project_format(root / "workspace")
-    _write_regular_file(root / ".gitignore", ".co-math/\n.co-math.lock\n.co-math-write-*\n.env\n")
+    _write_regular_file(root / ".gitignore", ".co-math/\n.co-math.lock\n.co-math-write-*\n.env\n"
+                        ".verymath/plans/\n.verymath/trials/\n.verymath/write.guard\n")
 
     git_initialized = False
     if initialize_git:

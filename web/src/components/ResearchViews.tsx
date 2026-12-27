@@ -59,6 +59,20 @@ export function ResearchViews({ research, workspace, onOpen }: {
       {research.question.material && <p>现有材料　{research.question.material}</p>}
       {research.question.outcome && <p>期望结果　{research.question.outcome}</p>}
       {research.question.reconsider && <p>改变判断的条件　{research.question.reconsider}</p>}
+      {!!research.methods?.length && <details className="study-row">
+        <summary>方法与产物 · {research.methods.length} 条记录</summary>
+        {research.methods.slice().reverse().map((method, index) => <div key={index}>
+          <p><strong>{method.name}</strong>　{method.version || method.source_status}
+            {method.commit && <small title={method.commit}> · {method.commit.slice(0, 12)}</small>}
+            {method.task && <span>　任务 {method.task}</span>}　{method.at}</p>
+          {method.outputs.map(output => <p key={output.path}>
+            <button className="project-file-link" type="button" onClick={() => open(output.path)}>
+              {output.path}
+            </button> <small title={output.sha256}>SHA-256 {output.sha256.slice(0, 12)}</small>
+          </p>)}
+          {method.issues.map(issue => <p className="study-alert" key={issue}>{issue}</p>)}
+        </div>)}
+      </details>}
       {research.latest_decision && <p>最近决定　{research.latest_decision.by} · {research.latest_decision.content}</p>}
       {research.goals.length > 0 && <button type="button" className="project-file-link"
         onClick={() => open('project/GOALS.yaml')}>查看目标与确认记录</button>}

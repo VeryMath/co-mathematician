@@ -39,7 +39,7 @@ Keep replies short: current situation, first blocker if any, and one next action
    one boundary case and the prerequisites. For researchers state quantifiers,
    known results, open steps and resources. Preserve notes even if the user
    stops after understanding an example, reproducing a result or identifying a gap.
-3. Run `co-math suggest-skills --query "..." ` to search the project copies and
+3. Run `co-math suggest-skills --query "..."` to search the project copies and
    registered repositories. Use `co-math skill-source locate --skill ID` to read
    the selected method and follow its workflow. When resuming a fixed task, use
    its `--task` on lookup, location and `skill-handoff`. Record relative program

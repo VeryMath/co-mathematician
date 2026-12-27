@@ -99,7 +99,13 @@ def suggest_skills(
         common = terms & doc.keys()
         if not (exact or phrase or common):
             continue
-        ordered = sorted(common, key=lambda w: (-weights[w] * doc[w], w))
+        ordered = sorted(common, key=lambda w: (-weights[w] * doc[w], -len(w), w))
+        literal = [w for w in ordered if w not in translated]
+        if catalog and not (exact or phrase) and len(query) > 4 and len(literal) == 1 and literal[0] in {
+            "分析", "研究", "翻译", "文章", "问题", "使用", "检查", "数据", "时间", "计算", "方法",
+            "证明", "目标", "版本", "模型", "工作", "结果", "help", "check", "paper", "analysis",
+        }:
+            continue
         score = sum(weights[w]**2 * doc[w] * (0.2 if w in translated and catalog else 1)
                     for w in ordered)
         length = math.sqrt(sum((weights[w]*boost)**2 for w, boost in doc.items()))
@@ -111,8 +117,12 @@ def suggest_skills(
         if not exact and any(len(word) > 1 and word in query for word in
                              _normalize(catalog.get("keywords", "")).split()):
             score += 0.8
+        if not exact and name.endswith("-helper") and name.removesuffix("-helper") not in query:
+            score *= 0.55
+        terms_to_show = [word for word in literal if not any(
+            word != other and word in other for other in literal)]
         match = dict(skill, score=round(priority + (4 if phrase else 0) + score, 4),
-                     matched=[phrase] if phrase else ordered[:5])
+                     matched=[phrase] if phrase else (terms_to_show or ordered)[:3])
         language = "zh" if re.search(r"[\u3400-\u9fff]", query) else "en"
         for field in ("use", "input", "check", "exclude", "runtime"):
             match[field] = catalog.get(f"{field}_{language}", "")
@@ -173,7 +183,9 @@ def parse_skill(text: str) -> tuple[dict[str, str], str]:
 
 
 def _normalize(text: str) -> str:
-    return " ".join(unicodedata.normalize("NFKC", text).casefold().split())
+    value = unicodedata.normalize("NFKC", text).casefold()
+    value = re.sub(r"(?<=[a-z0-9])(?=[\u3400-\u9fff])|(?<=[\u3400-\u9fff])(?=[a-z0-9])", " ", value)
+    return " ".join(value.split())
 
 
 def _terms(text: str) -> set[str]:
@@ -192,6 +204,7 @@ def _document(skill: dict) -> dict[str, float]:
     catalog = skill.get("catalog", {})
     doc = {}
     for boost, fields in [
+        (0.8, [catalog.get(k, "") for k in ("input_zh", "input_en", "check_zh", "check_en")]),
         (1.0, [skill["description"], skill["title"]]),
         (1.5, [catalog.get(k, "") for k in ("use_zh", "use_en")]),
         (2.5, [catalog.get("keywords", ""), *catalog.get("aliases", [])]),

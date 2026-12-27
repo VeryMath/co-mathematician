@@ -52,7 +52,7 @@ co-math skill-source locate --skill research-primer
 
 项目根目录的 `verymath.lock.json` 由 [VeryMath 版本工具](https://github.com/VeryMath/AI4Math-MathTool) 维护。同名方法首先读取项目固定副本，再考虑已登记的来源和复制安装。需要继续已固定的任务时，在上述检索、定位和下方交接命令中加入同一项 `--task 任务编号`。目录位于 `VERYMATH_CACHE` 或用户目录的 `.cache/verymath`。副本缺失、工作树有改动或版本记录不一致时，先用版本工具的 `restore` 恢复。离线核对本地内容无法确定上游最新状态。
 
-来源标记分别为 `locked`（核对过项目固定副本）、`checkout`（本地 Git 工作区无改动）、`modified`（有本地改动）、`bundled`（与工具自带指引相同）和 `unverified`（缺少版本依据）。这些标记不评价数学结果。复制安装与直接链接可以阅读。一级链接须指向完整仓库清单中同名的公开包。内部模块由公开入口按需读取。
+来源标记分别为 `locked`（核对过项目固定副本）、`checkout`（本地 Git 工作区无改动）、`modified`（有本地改动）、`bundled`（与工具自带指引相同）、`recorded`（与项目保存的旧指引摘要一致）和 `unverified`（缺少版本依据）。这些标记不评价数学结果。复制安装与直接链接可以阅读。一级链接须指向完整仓库清单中同名的公开包。内部模块由公开入口按需读取。
 
 在研究项目根目录把需要的完整 Skill 包放进 `.agents/skills/`，包括其引用的参考资料和工具说明。支持以下目录形式：
 

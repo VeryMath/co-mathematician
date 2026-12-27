@@ -3,8 +3,9 @@ from __future__ import annotations
 from .goals import approval_issue, goal_pin
 from .members import SOLO, member
 from .messages import read_messages
-from .records import digest, local
+from .records import digest, local, source_issues
 from .reviews import independence_issue
+from .skill_handoff import read_skill_handoffs
 from .study import Study
 from .workspace import find_goal
 
@@ -103,6 +104,14 @@ def personal(study: Study, mine: str) -> dict:
 
 
 def overview(study: Study) -> dict:
+    methods = []
+    for row in read_skill_handoffs(study.root):
+        source = row.get("source", {})
+        outputs = row.get("outputs", [])
+        methods.append({"name":row["skill"], "at":row["timestamp"], "task":row.get("task", ""),
+                        "workstream":row.get("workstream", ""), "version":source.get("version"),
+                        "commit":source.get("commit", ""), "source_status":source.get("source_status", "unverified"),
+                        "outputs":outputs, "issues":source_issues(study.root, outputs, study.checked_sources)})
     roster = list(study.members.values())
     if not any(row["kind"] == "human" for row in roster) or any(t.get("owner") == "solo" for t in study.tasks.values()):
         roster.insert(0, SOLO)
@@ -129,4 +138,4 @@ def overview(study: Study) -> dict:
     return {"question": study.goals.get("research_question", {}), "goals": goals, "members": roster,
             "latest_decision": max(decisions, key=lambda item: item["timestamp"], default=None),
             "tasks": tasks, "claims": list(study.claims.values()), "review_queue": review_queue(study),
-            "candidates": study.candidates, **study.coverage()}
+            "methods": methods, "candidates": study.candidates, **study.coverage()}

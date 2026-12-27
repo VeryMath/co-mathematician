@@ -30,6 +30,8 @@ export interface ResearchOverview {
   tasks: { id: string; title: string; revision?: number; owner?: string; executor?: string; reviewer?: string;
     goal_id: string; issues: string[]; ready: boolean; history?: { action: string; next_action?: string }[] }[];
   claims: ResearchClaim[];
+  methods?: { name: string; at: string; task: string; workstream: string; version: string | null;
+    commit: string; source_status: string; outputs: { path: string; sha256: string }[]; issues: string[] }[];
   review_queue: { id: string; kind: string; reviewer: string; workstream_id: string; source_issues: string[] }[];
   candidates: { id: string; path: string; expected_revision: number; current_revision: number }[];
   remaining: string[];
