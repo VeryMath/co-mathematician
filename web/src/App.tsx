@@ -1,18 +1,18 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowUpRight, BookOpen, Check, ChevronRight, Copy, Download, FileText, FolderOpen, History, PanelLeftClose, RefreshCw, X } from 'lucide-react';
 import { api, type Document, type MaterialSelection, type Project, type ProjectFile } from './api';
-import { TextDocument } from './components/TextDocument';
 import { Modal, ProjectDialog } from './components/Dialogs';
-import { GoalsView } from './components/GoalsView';
 import { PanelResizer } from './components/PanelResizer';
 import { FileBrowser } from './components/FileBrowser';
 import { MaterialRange } from './components/MaterialRange';
-import { ConversationHistory } from './components/ConversationHistory';
-import { ProjectOverview } from './components/ProjectOverview';
 import { projectLink } from './projectLinks';
 import verymathLogo from './assets/verymath-logo.png?inline';
 
 const PdfPreview = lazy(() => import('./components/PdfPreview'));
+const ProjectOverview = lazy(() => import('./components/ProjectOverview').then(m => ({ default: m.ProjectOverview })));
+const ConversationHistory = lazy(() => import('./components/ConversationHistory').then(m => ({ default: m.ConversationHistory })));
+const TextDocument = lazy(() => import('./components/TextDocument').then(m => ({ default: m.TextDocument })));
+const GoalsView = lazy(() => import('./components/GoalsView').then(m => ({ default: m.GoalsView })));
 
 function savedProject() {
   try { return localStorage.getItem('co-math-project') || ''; } catch { return ''; }
@@ -227,6 +227,7 @@ export default function App() {
           {project.latest_note && <button className={view === 'document' && document?.path === project.latest_note ? 'active' : ''} onClick={() => void openFile(project.latest_note!)}>最近笔记</button>}
           <button className={'history-link ' + (view === 'history' ? 'active' : '')} onClick={showHistory}><History size={14}/>历史讨论</button>
         </nav>
+        <Suspense fallback={<p role="status" className="document-scroll muted">正在打开项目记录…</p>}>
         {view === 'overview' ? <ProjectOverview project={project} workspace={workspace} onOpen={path => void openFile(path)}/> :
           view === 'history' ? <ConversationHistory key={projectId} projectId={projectId}/> : <section className="document-pane">
           <div className="document-toolbar"><div>
@@ -244,6 +245,7 @@ export default function App() {
             </> : <div className="document-empty"><BookOpen size={28}/><h3>{loading ? '正在读取项目…' : '选择一份材料'}</h3><p>从左侧打开论文、笔记或研究结果。</p></div>}
           </div></div>
         </section>}
+        </Suspense>
       </>}
     </main>
     {dialog === 'project' && <ProjectDialog projects={projects} onClose={() => setDialog(null)} onOpened={item => { navigationRequest.current++; setProjects(old => [...old.filter(previous => previous.id !== item.id), item]); setProjectId(item.id); setDialog(null); }}/ >}

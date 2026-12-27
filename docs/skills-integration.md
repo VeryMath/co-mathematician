@@ -36,6 +36,24 @@ co-math resume --project .
 
 ## 添加领域方法
 
+推荐在已有项目目录中登记完整的 VeryMath 来源。以下命令假设两个源仓库与项目在同一个父目录中。
+
+```bash
+co-math skill-source add --repo ../AI4Math-Paper-Reading --repo ../AI4Math-Computational-Mathematics
+co-math skill-source list
+co-math refresh-skills
+co-math suggest-skills --query "我想检查连续函数的极限是否连续"
+co-math skill-source locate --skill research-primer
+```
+
+每项建议给出匹配内容、所需材料、核对方式和限制。默认显示至多三项。使用 `--json` 查看完整目录字段。准确 ID 和双语名称优先。目录匹配不足时可直接由人完成任务，把证据放入工作区。方法目录没有完成证明或签署评审的权限。
+
+`skill-source` 将来源保存在本机配置目录，区分不同项目。换机后重新登记。删除一项登记可执行 `co-math skill-source remove --repository VeryMath/AI4Math-Paper-Reading`，源文件保持原状。登记只读取清单和 Git 状态。共享目录中的 `path` 表示仓库与相对位置，`locate` 才会显示本机文件路径。提交资料前请检查本地私有方法的名称和描述是否允许分享。
+
+项目根目录的 `verymath.lock.json` 由 [VeryMath 版本工具](https://github.com/VeryMath/AI4Math-MathTool) 维护。同名方法首先读取项目固定副本，再考虑已登记的来源和复制安装。需要继续已固定的任务时，在上述检索、定位和下方交接命令中加入同一项 `--task 任务编号`。目录位于 `VERYMATH_CACHE` 或用户目录的 `.cache/verymath`。副本缺失、工作树有改动或版本记录不一致时，先用版本工具的 `restore` 恢复。离线核对本地内容无法确定上游最新状态。
+
+来源标记分别为 `locked`（核对过项目固定副本）、`checkout`（本地 Git 工作区无改动）、`modified`（有本地改动）、`bundled`（与工具自带指引相同）、`recorded`（与项目保存的旧指引摘要一致）和 `unverified`（缺少版本依据）。这些标记不评价数学结果。复制安装与直接链接可以阅读。一级链接须指向完整仓库清单中同名的公开包。内部模块由公开入口按需读取。
+
 在研究项目根目录把需要的完整 Skill 包放进 `.agents/skills/`，包括其引用的参考资料和工具说明。支持以下目录形式：
 
 ```text
@@ -56,19 +74,18 @@ co-math suggest-skills --workspace workspace --query "Stiefel manifold optimizat
 
 ## 让领域 Skill 指导任务
 
-用户明确选择某个领域 Skill 后，按它自己的提问、建模和研究步骤继续。下面用 `optimization-skill` 作为示例名称，应替换为实际选择的方法：
+用户选定方法后，先阅读入口与运行条件。以下案例在项目目录运行有理数检查，将结果和程序分别登记。命令中的程序位置相对于方法目录，产物位置相对于工作区。
 
 ```bash
-co-math skill-handoff \
-  --workspace workspace \
-  --skill optimization-skill \
-  --mode skill_guided \
-  --reason "The task is an optimization modeling problem." \
-  --query "Stiefel manifold optimization" \
-  --skill-path ".agents/skills/optimization-skill/SKILL.md"
+entry=$(co-math skill-source locate --skill research-primer)
+mkdir -p workspace/project/notes
+python3 "$(dirname "$entry")/scripts/powers.py" --n 4 --a 1/2 --epsilon 1/8 > workspace/project/notes/powers.json
+co-math skill-handoff --skill research-primer --mode quick_skill \
+  --program scripts/powers.py --output project/notes/powers.json \
+  --reason "核对区间和误差界，保留逐点与一致收敛的区别"
 ```
 
-这条命令记录采用的方法。具体研究由 coding agent 按 Skill 执行；命令本身不安装依赖，也不运行数学工具。简短任务可按 Skill 完成；需要长期研究、独立审查或最终研究稿时，继续使用 Co-Math 现有的目标、研究分支和审查流程。详细角色与命令见 [README](../README.zh-CN.md#研究架构)。
+交接命令再次核对来源，写入 `workspace/project/skill_handoffs.jsonl` 和可阅读的 `SKILL_HANDOFFS.md`。记录含入口、程序与产物摘要、可核对的版本和任务编号。指定 `--workstream` 时同时记录任务修订。重名来源需按目录的 `path` 明确指定 `--skill-path`。长期工作另按项目流程提交证据和独立评审。
 
 ## 在网页中阅读结果
 

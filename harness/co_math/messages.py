@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from .records import edit_workspace, local
 from .schemas import VALID_MESSAGE_TYPES, MessageRecord, utc_timestamp
 
 
@@ -28,15 +29,15 @@ def append_message(
         "provenance": provenance or [],
         "uncertainty": uncertainty or [],
     }
-    path = Path(workspace) / "project" / "messages.jsonl"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a", encoding="utf-8") as handle:
-        handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+    with edit_workspace(workspace) as root:
+        path = local(root, "project/messages.jsonl")
+        with path.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(record, ensure_ascii=False) + "\n")
     return record
 
 
 def read_messages(workspace: str | Path) -> list[MessageRecord]:
-    path = Path(workspace) / "project" / "messages.jsonl"
+    path = local(Path(workspace), "project/messages.jsonl")
     if not path.exists():
         return []
     records: list[MessageRecord] = []

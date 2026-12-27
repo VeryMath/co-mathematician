@@ -3,18 +3,19 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .agent_skill import write_project_agent_files
+from .agent_skill import write_project_agent_files, write_project_format
 from .workspace import init_workspace
 
-try:
+if sys.version_info >= (3, 11):
     import tomllib
-except ModuleNotFoundError:  # pragma: no cover - Python 3.10
-    import tomli as tomllib  # type: ignore[no-redef,import-not-found]
+else:
+    import tomli as tomllib
 
 
 PROJECT_FILENAME = "co-math.toml"
@@ -82,6 +83,11 @@ def create_project(
     *,
     projects_home_path: str | Path | None = None,
     initialize_git: bool = True,
+    question: str = "",
+    language: str = "",
+    material: str = "",
+    outcome: str = "",
+    reconsider: str = "",
 ) -> tuple[Project, bool]:
     checked_name = validate_project_name(name)
     home = _prepare_projects_home(projects_home(projects_home_path))
@@ -91,8 +97,12 @@ def create_project(
 
     root.mkdir()
     _write_project_config(root, checked_name)
-    init_workspace(root / "workspace")
+    init_workspace(root / "workspace", question=question, language=language, material=material,
+                   outcome=outcome, reconsider=reconsider)
     write_project_agent_files(root)
+    write_project_format(root / "workspace")
+    _write_regular_file(root / ".gitignore", ".co-math/\n.co-math.lock\n.co-math-write-*\n.env\n"
+                        ".verymath/plans/\n.verymath/trials/\n.verymath/write.guard\n")
 
     git_initialized = False
     if initialize_git:

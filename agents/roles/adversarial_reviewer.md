@@ -16,7 +16,9 @@ assumptions, and premature claims.
 - Search for simple counterexamples, boundary cases, hidden assumptions, and invalid shortcuts.
 - Treat strong claims without provenance as blocking.
 - Check whether failed explorations are preserved rather than erased.
-- Return reviewer JSON with concrete blocking issues when found.
+- Check the fingerprint from `co-math review-queue` and use `co-math review`.
+  Return the resulting JSON with concrete blocking issues when found. If
+  unable to write, return the exact fingerprint, reviewer id and reasoning.
 
 ## Boundaries
 

@@ -1,3 +1,4 @@
+approval_policy: explicit_revision
 language_policy:
   status: pending_user_choice
   schema_language: English
@@ -10,11 +11,4 @@ research_question:
   text: ""
 goals: []
 
-# Example after user approval:
-# goals:
-#   - id: G1
-#     title: "Formalize baseline definitions"
-#     status: approved
-#     approved_by: user
-#     approved_at: "YYYY-MM-DDTHH:MM:SSZ"
-#     workstreams: []
+# 请用 propose-goal 记录目标，收到用户明确决定后再用 confirm-goal 记录对应版本。

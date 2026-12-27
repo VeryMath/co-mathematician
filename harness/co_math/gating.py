@@ -1,215 +1,53 @@
 from __future__ import annotations
 
-import json
 from pathlib import Path
-from typing import Any
 
+from .goals import approval_issue
 from .schemas import GateResult
-from .workspace import find_goal, load_goals, read_yaml
+from .study import Study
+from .workspace import find_goal, load_goals
 
 
 def check_goal_approval(workspace: str | Path, goal_id: str | None = None) -> GateResult:
-    goals_data = load_goals(workspace)
-    goals = goals_data.get("goals", [])
-    issues: list[str] = []
-
+    data = load_goals(workspace)
+    issues = []
     if goal_id is not None:
-        goal = find_goal(goals_data, goal_id)
-        if goal is None:
-            issues.append(f"Goal {goal_id} was not found.")
-        elif str(goal.get("status", "")).lower() != "approved":
-            issues.append(
-                f"Goal {goal_id} is not approved (status: {goal.get('status', 'missing')})."
-            )
-    elif not any(str(goal.get("status", "")).lower() == "approved" for goal in goals):
+        issue = approval_issue(find_goal(data, goal_id), goal_id, data)
+        if issue:
+            issues.append(issue)
+    elif not any(not approval_issue(goal, goal["id"], data) for goal in data["goals"]):
         issues.append("No approved goals are recorded.")
-
     return GateResult("goal_approval", not issues, issues, {"goal_id": goal_id})
 
 
 def check_workstream_completion(
     workspace: str | Path, workstream_id: str | None = None
 ) -> GateResult:
-    root = Path(workspace)
-    workstreams = _selected_workstreams(root, workstream_id)
-    issues: list[str] = []
-    details: dict[str, Any] = {"workstreams": [path.name for path in workstreams]}
-
-    if not workstreams:
-        issues.append("No workstream directories were found.")
-
-    for workstream in workstreams:
-        issues.extend(_workstream_issues(workstream))
-
-    return GateResult("workstream_completion", not issues, issues, details)
-
-
-def check_final_render(workspace: str | Path) -> GateResult:
-    root = Path(workspace)
-    approved = []
-    rejected = {}
-    for workstream in _selected_workstreams(root, None):
-        gate = check_workstream_completion(root, workstream.name)
-        if gate.passed:
-            approved.append(workstream.name)
+    study = Study(workspace)
+    selected = [workstream_id] if workstream_id is not None else list(study.tasks)
+    issues = [] if selected else ["No workstream directories were found."]
+    for key in selected:
+        if key not in study.reports:
+            issues.append(f"Unknown workstream: {key}")
         else:
-            rejected[workstream.name] = gate.issues
-
-    issues = [] if approved else ["No reviewed workstream reports are ready to render."]
-    return GateResult(
-        "final_render",
-        not issues,
-        issues,
-        {"approved_workstreams": approved, "rejected_workstreams": rejected},
-    )
+            issues.extend(f"{key}: {text}" for text in study.reports[key]["issues"])
+    return GateResult("workstream_completion", not issues, issues, {"workstreams": selected})
 
 
-def check_gate(
-    workspace: str | Path,
-    gate: str,
-    *,
-    goal_id: str | None = None,
-    workstream_id: str | None = None,
-) -> GateResult:
+def check_final_render(workspace: str | Path, *, complete: bool = False) -> GateResult:
+    study = Study(workspace)
+    issues = [] if study.ready else ["No reviewed workstream reports are ready to render."]
+    if complete:
+        issues.extend(study.completion_issues)
+    return GateResult("project_completion" if complete else "final_render", not issues, issues, study.coverage())
+
+
+def check_gate(workspace: str | Path, gate: str, *, goal_id: str | None = None,
+               workstream_id: str | None = None) -> GateResult:
     if gate == "goal_approval":
         return check_goal_approval(workspace, goal_id)
     if gate == "workstream_completion":
         return check_workstream_completion(workspace, workstream_id)
-    if gate == "final_render":
-        return check_final_render(workspace)
+    if gate in {"final_render", "project_completion"}:
+        return check_final_render(workspace, complete=gate == "project_completion")
     raise ValueError(f"Unsupported gate: {gate}")
-
-
-def _selected_workstreams(root: Path, workstream_id: str | None) -> list[Path]:
-    workstreams_dir = root / "workstreams"
-    if workstream_id:
-        path = workstreams_dir / workstream_id
-        return [path] if path.exists() else []
-    if not workstreams_dir.exists():
-        return []
-    return sorted(
-        path
-        for path in workstreams_dir.iterdir()
-        if path.is_dir() and _is_workstream_dir(path)
-    )
-
-
-def _workstream_issues(workstream: Path) -> list[str]:
-    label = workstream.name
-    issues: list[str] = []
-    status = _load_status(workstream)
-    report = workstream / "report.md"
-    reviews = _load_reviews(workstream)
-
-    if not report.exists():
-        issues.append(f"{label}: report.md is missing.")
-
-    coordinator = status.get("coordinator", "workstream_coordinator")
-    independent_approvals = [
-        review["reviewer"]
-        for _, review in reviews
-        if _independent_approval(review, coordinator)
-    ]
-    if not independent_approvals:
-        issues.append(f"{label}: missing independent reviewer approval.")
-
-    resolved_reviews = _resolved_review_names(reviews, coordinator)
-    for path, review in reviews:
-        if review.get("severity") == "blocking" and not _review_is_resolved(
-            path, review, resolved_reviews
-        ):
-            issues.append(f"{label}: blocking review in {path.name}.")
-
-    if report.exists():
-        text = report.read_text(encoding="utf-8")
-        if not _has_section(text, "Provenance"):
-            issues.append(f"{label}: report.md is missing a Provenance section.")
-        if not _has_section(text, "Uncertainty"):
-            issues.append(f"{label}: report.md is missing an Uncertainty section.")
-        if not _has_section(text, "Failed Explorations"):
-            issues.append(f"{label}: report.md is missing a Failed Explorations section.")
-
-    return issues
-
-
-def _load_status(workstream: Path) -> dict[str, Any]:
-    path = workstream / "status.yaml"
-    if path.exists():
-        data = read_yaml(path)
-        return data if isinstance(data, dict) else {}
-    return {}
-
-
-def _load_reviews(workstream: Path) -> list[tuple[Path, dict[str, Any]]]:
-    reviews_dir = workstream / "reviews"
-    if not reviews_dir.exists():
-        return []
-    reviews = []
-    for path in sorted(reviews_dir.glob("*.json")):
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-            if (
-                not isinstance(data, dict)
-                or not isinstance(data.get("reviewer"), str)
-                or not data["reviewer"].strip()
-                or not isinstance(data.get("approved"), bool)
-                or data.get("severity") not in ("info", "warning", "blocking")
-            ):
-                raise ValueError("Review fields are invalid")
-        except (OSError, UnicodeError, ValueError):
-            data = {"severity": "blocking", "comment": "Review JSON is unreadable or invalid."}
-        reviews.append((path, data))
-    return reviews
-
-
-def _is_workstream_dir(path: Path) -> bool:
-    return any(
-        (path / marker).exists()
-        for marker in ("status.yaml", "WORKSTREAM.md", "report.md", "messages.jsonl")
-    )
-
-
-def _independent_approval(review: dict[str, Any], coordinator: str) -> bool:
-    reviewer = review.get("reviewer")
-    return (
-        review.get("approved") is True
-        and review.get("severity") in ("info", "warning")
-        and isinstance(reviewer, str)
-        and bool(reviewer.strip())
-        and reviewer.strip() != str(coordinator).strip()
-    )
-
-
-def _resolved_review_names(
-    reviews: list[tuple[Path, dict[str, Any]]], coordinator: str
-) -> set[str]:
-    resolved: set[str] = set()
-    for path, review in reviews:
-        if review.get("resolved") is True:
-            resolved.update((path.name, path.stem))
-        if not _independent_approval(review, coordinator):
-            continue
-        resolves = review.get("resolves", [])
-        if not isinstance(resolves, list):
-            continue
-        for target in resolves:
-            if not isinstance(target, str) or not target.strip():
-                continue
-            target_path = Path(target.strip())
-            resolved.update((target.strip(), target_path.name, target_path.stem))
-    return resolved
-
-
-def _review_is_resolved(
-    path: Path, review: dict[str, Any], resolved_reviews: set[str]
-) -> bool:
-    return (
-        review.get("resolved") is True
-        or path.name in resolved_reviews
-        or path.stem in resolved_reviews
-    )
-
-
-def _has_section(text: str, section: str) -> bool:
-    expected = f"## {section}".lower()
-    return any(line.strip().lower() == expected for line in text.splitlines())

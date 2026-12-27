@@ -27,6 +27,8 @@ The coding agent is the driver:
 - Refresh the project-local skill registry at session start, after skill installation, and before formalizing goals.
 - Before creating any workstream, match the workstream scope against the project-local skill registry and read any relevant `SKILL.md`.
 - Always get explicit user approval of goals before starting any workstream.
+  Use `propose-goal` and `confirm-goal` to bind that decision to the reviewed
+  revision. Read `docs/research-workflows.md` for individual and team commands.
 - Never start a workstream for an unapproved goal.
 - Important claims must include provenance.
 - Failed explorations must be saved as durable artifacts.
@@ -124,12 +126,15 @@ report.md
 A workstream may be treated as complete only when:
 
 - `report.md` exists.
-- At least one independent reviewer has approved it.
-- No blocking review remains unresolved. Preserve historical blocking reviews; a
-  later reviewer JSON may resolve them with `resolves: ["<review-file>.json"]`,
-  or the original review may be marked `resolved: true`.
+- At least one independent reviewer has approved the current report and each
+  included claim using the fingerprints from `co-math review-queue`.
+- No blocking review remains unresolved. Preserve previous reviews and record
+  a new independent decision with `co-math review --resolves <review-id>`.
 - The report has explicit `Provenance`, `Uncertainty`, and `Failed Explorations` sections.
 - Any code-backed claim has passing tests or is marked unverified.
 - Project status has been updated to reflect the workstream state.
 
 If the gate fails, preserve the failure and escalate rather than claiming completion.
+Use `project_completion` to check every required goal before rendering a
+complete paper. A partial rendering can contain reviewed results while a
+required goal remains open.

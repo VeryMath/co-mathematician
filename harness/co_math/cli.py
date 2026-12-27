@@ -4,6 +4,8 @@ import argparse
 import json
 from pathlib import Path
 
+from .agent_skill import TOOL_VERSION
+from .collaboration_cli import add_mine, register_collaboration_commands
 from .context import project_summary, render_next, render_resume
 from .gating import check_gate
 from .messages import append_message
@@ -21,11 +23,9 @@ from .project import (
 from .reports import render_final
 from .schemas import (
     VALID_MESSAGE_TYPES,
-    VALID_SKILL_HANDOFF_MODES,
     VALID_WORKSTREAM_KINDS,
 )
-from .skill_handoff import record_skill_handoff
-from .skills import refresh_skill_registry, suggest_skills
+from .skill_cli import register_skill_commands
 from .workspace import init_workspace, new_workstream
 
 
@@ -41,6 +41,7 @@ def main(argv: list[str] | None = None) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="co-math")
+    parser.add_argument("--version", action="version", version=TOOL_VERSION)
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     setup_parser = subparsers.add_parser(
@@ -58,6 +59,11 @@ def build_parser() -> argparse.ArgumentParser:
     new_parser.add_argument("name")
     new_parser.add_argument("--projects-home")
     new_parser.add_argument("--no-git", action="store_true")
+    new_parser.add_argument("--question", default="")
+    new_parser.add_argument("--language", default="")
+    new_parser.add_argument("--material", default="")
+    new_parser.add_argument("--outcome", default="")
+    new_parser.add_argument("--reconsider", default="")
     new_parser.add_argument("--json", action="store_true")
     new_parser.set_defaults(func=_cmd_new_project)
 
@@ -84,6 +90,7 @@ def build_parser() -> argparse.ArgumentParser:
         "next", help="Show one useful next project action"
     )
     _add_project_target(next_parser)
+    add_mine(next_parser)
     next_parser.add_argument("--json", action="store_true")
     next_parser.set_defaults(func=_cmd_project_next)
 
@@ -120,6 +127,14 @@ def build_parser() -> argparse.ArgumentParser:
     ws_parser.add_argument("--goal-id", required=True)
     ws_parser.add_argument("--title", required=True)
     ws_parser.add_argument("--kind", choices=VALID_WORKSTREAM_KINDS, required=True)
+    assignment = ws_parser.add_mutually_exclusive_group()
+    assignment.add_argument("--owner")
+    assignment.add_argument("--unassigned", dest="owner", action="store_const", const="")
+    ws_parser.add_argument("--executor", default="")
+    ws_parser.add_argument("--reviewer", default="")
+    ws_parser.add_argument("--human-review", action="store_true")
+    ws_parser.add_argument("--optional", action="store_true")
+    ws_parser.add_argument("--json", action="store_true")
     ws_parser.add_argument(
         "--input", dest="inputs", action="append", default=[],
         help="Reuse an existing workspace-relative file without copying; repeat for multiple inputs",
@@ -130,7 +145,7 @@ def build_parser() -> argparse.ArgumentParser:
     gate_parser.add_argument("--workspace", default="workspace")
     gate_parser.add_argument(
         "--gate",
-        choices=("goal_approval", "workstream_completion", "final_render"),
+        choices=("goal_approval", "workstream_completion", "final_render", "project_completion"),
         required=True,
     )
     gate_parser.add_argument("--goal-id")
@@ -140,6 +155,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     render_parser = subparsers.add_parser("render-final", help="Render final working paper")
     render_parser.add_argument("--workspace", default="workspace")
+    render_parser.add_argument("--complete", action="store_true", help="Require all mandatory goals and evidence")
     render_parser.add_argument("--outline", action="store_true", help="Create a paper outline with links to reviewed reports")
     render_parser.add_argument(
         "--overwrite", action="store_true",
@@ -147,44 +163,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     render_parser.set_defaults(func=_cmd_render_final)
 
-    refresh_skills_parser = subparsers.add_parser(
-        "refresh-skills",
-        help="Scan project-local skills and write workspace skill registry",
-    )
-    refresh_skills_parser.add_argument("--workspace", default="workspace")
-    refresh_skills_parser.add_argument("--repo-root", default=".")
-    refresh_skills_parser.add_argument("--json", action="store_true")
-    refresh_skills_parser.set_defaults(func=_cmd_refresh_skills)
-
-    suggest_skills_parser = subparsers.add_parser(
-        "suggest-skills",
-        help="Suggest project-local skills for a query",
-    )
-    suggest_skills_parser.add_argument("--workspace", default="workspace")
-    suggest_skills_parser.add_argument("--repo-root", default=".")
-    suggest_skills_parser.add_argument("--query", required=True)
-    suggest_skills_parser.add_argument("--limit", type=int, default=5)
-    suggest_skills_parser.add_argument(
-        "--no-refresh",
-        action="store_true",
-        help="Use the existing registry instead of scanning project-local skills first",
-    )
-    suggest_skills_parser.add_argument("--json", action="store_true")
-    suggest_skills_parser.set_defaults(func=_cmd_suggest_skills)
-
-    handoff_parser = subparsers.add_parser(
-        "skill-handoff",
-        help="Record that inner workflow control is delegated to a project-local skill",
-    )
-    handoff_parser.add_argument("--workspace", default="workspace")
-    handoff_parser.add_argument("--skill", required=True)
-    handoff_parser.add_argument("--mode", choices=VALID_SKILL_HANDOFF_MODES, required=True)
-    handoff_parser.add_argument("--reason", required=True)
-    handoff_parser.add_argument("--query", default="")
-    handoff_parser.add_argument("--skill-path", default="")
-    handoff_parser.add_argument("--status", default="active")
-    handoff_parser.add_argument("--json", action="store_true")
-    handoff_parser.set_defaults(func=_cmd_skill_handoff)
+    register_skill_commands(subparsers)
+    register_collaboration_commands(subparsers)
 
     return parser
 
@@ -204,6 +184,8 @@ def _cmd_new_project(args: argparse.Namespace) -> int:
         args.name,
         projects_home_path=args.projects_home,
         initialize_git=not args.no_git,
+        question=args.question, language=args.language, material=args.material,
+        outcome=args.outcome, reconsider=args.reconsider,
     )
     output = {
         "name": project.name,
@@ -266,7 +248,7 @@ def _cmd_project_resume(args: argparse.Namespace) -> int:
 
 
 def _cmd_project_next(args: argparse.Namespace) -> int:
-    summary = project_summary(_project_from_args(args))
+    summary = project_summary(_project_from_args(args), args.mine)
     if args.json:
         _print_json(summary)
     else:
@@ -325,8 +307,13 @@ def _cmd_new_workstream(args: argparse.Namespace) -> int:
         title=args.title,
         kind=args.kind,
         inputs=args.inputs,
+        owner=args.owner, executor=args.executor, reviewer=args.reviewer,
+        optional=args.optional, human_review=args.human_review,
     )
-    print(f"Created workstream: {path}")
+    if args.json:
+        _print_json({"id": path.name, "path": str(path), "revision": 1})
+    else:
+        print(f"Created workstream: {path}")
     return 0
 
 
@@ -358,62 +345,9 @@ def _cmd_check_gate(args: argparse.Namespace) -> int:
 
 
 def _cmd_render_final(args: argparse.Namespace) -> int:
-    path = render_final(args.workspace, overwrite=args.overwrite, outline=args.outline)
-    print(f"Rendered {'working paper outline' if args.outline else 'working paper'}: {path}")
-    return 0
-
-
-def _cmd_refresh_skills(args: argparse.Namespace) -> int:
-    registry = refresh_skill_registry(args.workspace, repo_root=args.repo_root)
-    if args.json:
-        print(json.dumps(registry, ensure_ascii=False, indent=2))
-        return 0
-    print(
-        "Refreshed project skill registry: "
-        f"{Path(args.workspace) / 'project' / 'skill_registry.json'}"
-    )
-    for skill in registry["skills"]:
-        print(f"- {skill['name']}: {skill['path']}")
-    return 0
-
-
-def _cmd_suggest_skills(args: argparse.Namespace) -> int:
-    matches = suggest_skills(
-        args.workspace,
-        args.query,
-        repo_root=args.repo_root,
-        refresh=not args.no_refresh,
-        limit=args.limit,
-    )
-    if args.json:
-        print(json.dumps(matches, ensure_ascii=False, indent=2))
-        return 0
-    if not matches:
-        print("No matching project-local skills found.")
-        return 1
-    for match in matches:
-        print(f"{match['name']} ({match['score']}): {match['path']}")
-    return 0
-
-
-def _cmd_skill_handoff(args: argparse.Namespace) -> int:
-    record = record_skill_handoff(
-        args.workspace,
-        skill=args.skill,
-        mode=args.mode,
-        reason=args.reason,
-        query=args.query,
-        skill_path=args.skill_path,
-        status=args.status,
-    )
-    if args.json:
-        print(json.dumps(record, ensure_ascii=False, indent=2))
-        return 0
-    print(
-        "Recorded skill handoff: "
-        f"{record['skill']} ({record['mode']}) -> "
-        f"{Path(args.workspace) / 'project' / 'skill_handoffs.jsonl'}"
-    )
+    path = render_final(args.workspace, overwrite=args.overwrite, outline=args.outline, complete=args.complete)
+    label = "outline" if args.outline else "complete working paper" if args.complete else "partial working paper"
+    print(f"Rendered {label}: {path}")
     return 0
 
 

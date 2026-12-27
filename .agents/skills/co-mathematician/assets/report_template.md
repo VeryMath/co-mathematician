@@ -13,14 +13,9 @@ State what this workstream established, limited, or failed to establish.
 
 ## Claims
 
-### C1. Claim Title
-
-- Statement:
-- Assumptions:
-- Evidence type:
-- Evidence links:
-- Review status:
-- Review links and open issues:
+Link each claim id and revision to its record under `project/claims/`.
+Explain the argument and its scope in the report. Record judgments, evidence
+versions and dependencies with `co-math record-claim`.
 
 ## Evidence
 
@@ -38,8 +33,7 @@ State what this workstream established, limited, or failed to establish.
 
 - Failure F1:
 
-## Reviewer Status
+## Review
 
-- Reviewer:
-- Approved: false
-- Blocking issues:
+Use `co-math review-queue` to locate the precise claim and report revisions.
+Review records belong in `reviews/`. Editing this report requires fresh review.

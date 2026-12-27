@@ -46,7 +46,16 @@ class MessageRecord(TypedDict):
     uncertainty: list[str]
 
 
-class SkillHandoffRecord(TypedDict):
+class _MethodEvidence(TypedDict, total=False):
+    source: dict[str, Any]
+    task: str
+    workstream: str
+    workstream_revision: int | None
+    programs: list[dict[str, str]]
+    outputs: list[dict[str, str]]
+
+
+class SkillHandoffRecord(_MethodEvidence):
     timestamp: str
     skill: str
     mode: str

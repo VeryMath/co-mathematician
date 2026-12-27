@@ -5,13 +5,15 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from .gating import check_workstream_completion
+from .goals import approval_issue
 from .messages import read_messages
 from .project import Project, is_project_archived
-from .workspace import load_goals, read_yaml
+from .reports import paper_state
+from .study import Study
+from .views import overview, personal
 
 
-def project_summary(project: Project) -> dict[str, object]:
+def project_summary(project: Project, mine: str = "") -> dict[str, object]:
     summary: dict[str, object] = {
         "name": project.name,
         "path": str(project.root),
@@ -36,7 +38,9 @@ def project_summary(project: Project) -> dict[str, object]:
         goals_path = project.workspace / "project" / "GOALS.yaml"
         if goals_path.is_symlink() or not goals_path.is_file():
             raise ValueError(f"GOALS.yaml is missing or unsafe: {goals_path}")
-        goals_data = load_goals(project.workspace)
+        study = Study(project.workspace)
+        goals_data = study.goals
+        summary["research"] = overview(study)
         question = goals_data.get("research_question", {})
         if isinstance(question, Mapping):
             text = str(question.get("text", "")).strip()
@@ -48,13 +52,14 @@ def project_summary(project: Project) -> dict[str, object]:
             errors.append("GOALS.yaml goals must be a list.")
             goals = []
         draft_goals = [goal for goal in goals if _goal_status(goal) == "draft"]
-        approved_goals = [goal for goal in goals if _goal_status(goal) == "approved"]
+        approved_goals = [goal for goal in goals if not approval_issue(goal, goal["id"], goals_data)]
 
-        workstreams = _workstream_state(project.workspace, errors)
+        workstreams = _workstream_state(study)
         recent_update = _recent_update(project.workspace, errors)
         archived = is_project_archived(project)
         paper = _safe_path(project.root, project.workspace / "final" / "working_paper.md")
         working_paper = paper is not None and paper.is_file()
+        summary["paper_status"] = paper_state(study, paper) if working_paper else "missing"
         if working_paper:
             summary["working_paper"] = paper.relative_to(project.root).as_posix()
         outline = _safe_path(project.root, project.workspace / "final" / "working_paper_outline.md")
@@ -94,16 +99,27 @@ def project_summary(project: Project) -> dict[str, object]:
             summary["status"] = "archived"
             summary["current"] = "The project is archived."
             summary["next_action"] = "继续研究时，在 coding agent 中重新打开已归档的项目。"
+        elif working_paper and summary["paper_status"] == "complete":
+            summary["status"] = "final_ready"
+            summary["current"] = "The working paper covers the required goals."
+            summary["next_action"] = "阅读工作论文并确认是否可以归档项目。"
         elif workstreams["blocker"]:
             summary["status"] = "active"
             summary["current"] = "Research is waiting on review changes."
             summary["next_action"] = "打开相关报告和审查意见，处理需要修订的内容。"
-        elif language_status in {"", "pending", "pending_user_choice"} or question_status != "approved":
+        elif language_status in {"", "pending", "pending_user_choice"} or (
+            question_status != "approved" and not approved_goals
+        ):
             summary["status"] = "onboarding"
             summary["current"] = "Project setup is still in progress."
-            summary["next_action"] = (
-                "确认研究问题并选择项目文档的语言。"
-            )
+            if not summary["question"] and question.get("material"):
+                summary["next_action"] = "先阅读已有材料，记录要核查的问题和边界情形。"
+            elif language_status in {"", "pending", "pending_user_choice"}:
+                summary["next_action"] = "确认研究问题并选择项目文档的语言。"
+            elif draft_goals:
+                summary["next_action"] = "核查研究问题与目标草稿，等待用户明确确认。"
+            else:
+                summary["next_action"] = "与用户核对研究问题，记录前提和成功标准。"
         elif workstreams["needs_execution"]:
             summary["status"] = "active"
             summary["current"] = "Research is in progress."
@@ -116,10 +132,10 @@ def project_summary(project: Project) -> dict[str, object]:
             summary["next_action"] = (
                 f"请独立审查者检查「{workstreams['needs_review'][0]}」的报告。"
             )
-        elif working_paper:
-            summary["status"] = "final_ready"
-            summary["current"] = "The working paper is ready."
-            summary["next_action"] = "阅读工作论文并确认是否可以归档项目。"
+        elif working_paper and study.completion_issues:
+            summary["status"] = "active"
+            summary["current"] = "A draft is available. Required work remains."
+            summary["next_action"] = study.completion_issues[0]
         elif workstreams["complete"]:
             summary["status"] = "active"
             summary["current"] = "Reviewed workstreams are ready for synthesis."
@@ -136,7 +152,11 @@ def project_summary(project: Project) -> dict[str, object]:
             summary["status"] = "active"
             summary["current"] = "The research question is ready."
             summary["next_action"] = "根据研究问题提出具体目标，请用户确认。"
+        if mine and not archived and not errors:
+            summary["personal"] = personal(study, mine)
     except Exception as exc:
+        summary["status"] = "invalid"
+        summary["current"] = "The project files need attention."
         summary["blocker"] = _short(str(exc))
 
     _add_continuation(project, summary)
@@ -157,10 +177,19 @@ def render_resume(summary: Mapping[str, object]) -> str:
         lines.append(f"Blocked by: {summary['blocker']}")
     if summary.get("latest_note"):
         lines.append(f"Latest note (relative to project): {summary['latest_note']}")
+    for item in summary.get("research", {}).get("methods", [])[-3:]:
+        version = item["commit"][:12] or item["version"] or item["source_status"]
+        task = " --task " + item["task"] if item["task"] else ""
+        lines.append(f"Method: {item['name']} {version}{task}")
+        lines.extend("  workspace/" + output["path"] for output in item["outputs"])
+        lines.extend("  Review: " + issue for issue in item["issues"])
+    for claim in summary.get("research", {}).get("claims", []):
+        lines.append(f"{claim['id']}@{claim['revision']} ({claim['judgment']}, {claim['review_status']}): "
+                     f"{claim['statement']} ({claim['path']})")
     for report in summary.get("reports", []):
         lines.append(f"Report ({report['review_status']}): {report['title']} ({report['path']})")
     if summary.get("working_paper"):
-        lines.append(f"Working paper (relative to project): {summary['working_paper']}")
+        lines.append(f"Working paper ({summary['paper_status']}): {summary['working_paper']}")
     if summary.get("paper_outline"):
         lines.append(f"Paper outline (relative to project): {summary['paper_outline']}")
     lines.extend((f"Next: {summary['next_action']}", f"Path: {summary['path']}"))
@@ -171,6 +200,11 @@ def render_next(summary: Mapping[str, object]) -> str:
     lines = [f"{summary['name']}: {summary['current']}"]
     if summary.get("blocker"):
         lines.append(f"Blocked by: {summary['blocker']}")
+    if summary.get("personal"):
+        for key, issues in summary["personal"]["issues"].items():
+            lines.append(f"{key}: {issues[0]}")
+        for item in summary["personal"]["review_queue"]:
+            lines.append(f"Review: {item['id']} ({item['fingerprint']})")
     lines.append(f"Next: {summary['next_action']}")
     return "\n".join(lines)
 
@@ -198,6 +232,8 @@ def _add_continuation(project: Project, summary: dict[str, object]) -> None:
         and summary["status"] not in {"invalid", "archived"}
     ):
         summary["next_action"] = sections["next_action"]
+    if "personal" in summary and summary["personal"]["next_action"]:
+        summary["next_action"] = summary["personal"]["next_action"]
 
     files = [
         project.root / "AGENTS.md",
@@ -328,7 +364,7 @@ def _latest_note(project: Project) -> tuple[str, str]:
     return "", ""
 
 
-def _workstream_state(workspace: Path, errors: list[str]) -> dict[str, Any]:
+def _workstream_state(study: Study) -> dict[str, Any]:
     state: dict[str, Any] = {
         "active": [],
         "complete": [],
@@ -337,69 +373,26 @@ def _workstream_state(workspace: Path, errors: list[str]) -> dict[str, Any]:
         "blocker": "",
         "reports": [],
     }
-    directory = workspace / "workstreams"
-    if directory.is_symlink() or not directory.is_dir():
-        errors.append(f"Workstreams directory is missing or unsafe: {directory}")
-        return state
-
-    for workstream in sorted(directory.iterdir(), key=lambda item: item.name):
-        if workstream.is_symlink() or not workstream.is_dir():
-            continue
-        status_path = workstream / "status.yaml"
-        if status_path.is_symlink() or not status_path.is_file():
-            continue
-        try:
-            status = read_yaml(status_path)
-            if not isinstance(status, dict):
-                raise ValueError("status.yaml must contain a mapping")
-            title = str(status.get("title") or workstream.name)
-            report = workstream / "report.md"
-            marked_complete = status.get("status", "active") == "complete"
-            if report.is_symlink():
-                errors.append(f"{workstream.name}: report.md is a symbolic link.")
-                continue
-            if not report.is_file():
-                if marked_complete:
-                    errors.append(f"{workstream.name}: report.md is missing.")
-                    continue
-                state["active"].append(title)
-                state["needs_execution"].append(title)
-                continue
-            gate = check_workstream_completion(workspace, workstream.name)
-            blocking = next(
-                (issue for issue in gate.issues if "blocking review" in issue.lower()),
-                "",
-            )
-            reviews = workstream / "reviews"
-            review_paths = [
-                path.relative_to(workspace.parent).as_posix()
-                for path in sorted(reviews.iterdir())
-                if path.suffix in {".json", ".md"} and not path.name.startswith(".")
-                and not path.is_symlink() and path.is_file()
-            ] if reviews.is_dir() and not reviews.is_symlink() else []
+    for key, task in study.tasks.items():
+        title = task.get("title") or key
+        report = study.reports[key]
+        ready = key in study.ready
+        state["complete" if ready else "active"].append(title)
+        blockers = [issue for issue in report["issues"] if "blocking review" in issue]
+        if not ready:
+            if blockers and not state["blocker"]:
+                state["blocker"] = blockers[0]
+            state["needs_execution" if key not in study.texts else "needs_review"].append(title)
+        if key in study.texts:
+            review_paths = [f"{study.root.name}/{row['path']}" for row in study.reviews[key]]
+            reviews = study.root / "workstreams" / key / "reviews"
+            review_paths.extend(path.relative_to(study.root.parent).as_posix() for path in sorted(reviews.glob("*.md"))
+                                if path.is_file() and not path.is_symlink() and not path.name.startswith("."))
             state["reports"].append({
-                "title": title,
-                "path": report.relative_to(workspace.parent).as_posix(),
-                "review_status": "reviewed" if gate.passed else "blocked" if blocking else "pending",
+                "title": title, "path": f"{study.root.name}/workstreams/{key}/report.md",
+                "review_status": "reviewed" if ready else "blocked" if blockers else "pending",
                 "reviews": review_paths,
             })
-            if marked_complete and not gate.passed:
-                errors.append(gate.issues[0])
-                continue
-            if blocking:
-                state["active"].append(title)
-                if not state["blocker"]:
-                    state["blocker"] = blocking
-            elif gate.passed:
-                state["complete"].append(title)
-            elif any("missing a" in issue.lower() for issue in gate.issues):
-                state["active"].append(title)
-                state["needs_execution"].append(title)
-            else:
-                state["active"].append(title)
-                state["needs_review"].append(title)
-        except Exception as exc:
-            errors.append(f"{workstream.name}: {exc}")
     return state
 
 

@@ -1,6 +1,14 @@
 {
   "repository": "VeryMath/co-mathematician",
   "ref": "main",
+  "schema_version": 2,
+  "packages": {
+    ".agents/skills/co-mathematician": {
+      "id": "co-mathematician", "version": "0.5.0-preview.1", "channel": "preview",
+      "result_impact": "implementation", "change": "Member, claim and method records with revision-aware review.",
+      "checks": ["python -m harness.co_math.cli --help"]
+    }
+  },
   "skills": {
     ".agents/skills/co-mathematician/SKILL.md": ".agents/skills/co-mathematician",
     "skills/SKILL.md": "skills"

@@ -36,7 +36,11 @@ workspace/workstreams/
 `inputs.md` contains relative Markdown links to the selected files. The upstream
 file stays in one place, even when many workstreams reference it. New outputs
 belong in the consuming workstream's own `artifacts/` directory. This also works
-for large binary files; creating the reference does not read the file contents.
+for large binary files. Co-Math streams each input to compute SHA-256 and
+stores the digest in `status.yaml`. The project overview and review gates
+report changed or missing inputs. After inspecting a change, use
+`refresh-workstream` with the current task revision and a reason. Submit
+new claim revisions for changed inputs and request fresh independent review.
 
 Relative links survive moving the whole workspace with its directory structure
 intact. They need neither hard links nor symbolic links, so the same layout can

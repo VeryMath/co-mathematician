@@ -8,7 +8,7 @@
 
 [English](README.md) · [快速开始](#quick-start) · [架构](#architecture) · [完整使用说明](docs/local-web.md)
 
-![version](https://img.shields.io/badge/version-0.4.0-blue) [![GitHub stars](https://img.shields.io/github/stars/VeryMath/co-mathematician?style=flat)](https://github.com/VeryMath/co-mathematician) ![license](https://img.shields.io/badge/license-MIT-green)
+![version](https://img.shields.io/badge/version-0.5.0-blue) [![GitHub stars](https://img.shields.io/github/stars/VeryMath/co-mathematician?style=flat)](https://github.com/VeryMath/co-mathematician) ![license](https://img.shields.io/badge/license-MIT-green)
 
 </div>
 
@@ -17,7 +17,9 @@ Co-Mathematician（简称 Co-Math）帮你把一个研究问题保存为独立�
 **推荐让 coding agent 帮你安装。** 你不必自己逐条输入终端命令。网页是可选的阅读界面，不需要额外配置模型。
 
 ## 更新记录
+- **2026-12-27** — 继续研究时与项目概览中均可查看方法产物、任务版本和需要复查的文件。
 
+- **2026-12-27** — [个人研究与团队协作](docs/research-workflows.zh-CN.md)支持记录目标、命题和证据的版本，认领与交接任务，独立复核，检查依赖变化，分别生成部分稿和完整稿。
 - **2026-12-10** — 增加统一的 Skill 版本检查规范，基于 Git Tree SHA 检查更新，保护本地修改并记录科研任务版本，提供 CI 验证。
 
 ## 工作台一览
@@ -64,6 +66,12 @@ Co-Mathematician（简称 Co-Math）帮你把一个研究问题保存为独立�
 ```
 
 不必一开始就写出完整的研究计划。你可以像平时一样提问、补充材料和纠正方向。
+
+可以用 `co-math new Cycles --question "连通图在什么条件下有 Hamilton 圈？"` 建立项目。
+在项目目录中运行 `co-math next --mine` 查看自己的下一步。加入课题组时，先用
+`co-math join` 查看现有项目，再用 `co-math next --mine 成员编号` 查看任务。
+只读网页提供问题与证据、个人工作、研究成果三个视图。[协作说明](docs/research-workflows.zh-CN.md)
+介绍独立复核、Git 协作和已有项目的使用方法。
 
 ### 想看论文和笔记？打开阅读网页
 
@@ -403,11 +411,8 @@ workspace/project/PROJECT_STATUS.md
 workspace/project/messages.jsonl
 ```
 
-draft goal 不可执行。只有当 goal 状态是下面这样，才能启动 workstream：
-
-```yaml
-status: approved
-```
+用 `co-math propose-goal` 保存目标草稿。用户明确确认后，用 `co-math confirm-goal`
+记录确认内容、修订号和草稿的 SHA-256。新项目在创建任务时会检查该确认记录。
 
 检查 goal gate：
 
@@ -456,12 +461,9 @@ co-math new-workstream \
 共享输入保持不变，新输出放在当前 workstream 的 `artifacts/` 下。示例和已有项目的
 处理方式见[输入文件复用说明](docs/artifact-reuse.zh-CN.md)。
 
-每个 workstream report 应包含：
-
-- 重要 claims 的 provenance
-- 显式 uncertainty
-- failed explorations
-- `reviews/` 下的独立 reviewer output
+每份报告都要给出 `## Provenance`、`## Uncertainty` 和 `## Failed Explorations`
+三个有正文的章节。用 `record-claim` 逐条登记结论、证据、作者和依赖版本。独立复核者用
+`review-queue` 核查待审版本，再用 `review` 分别记录命题和报告的复核结果。
 
 检查 completion：
 
@@ -474,10 +476,12 @@ co-math check-gate \
 
 ## 渲染 Working Paper
 
-当 workstream reports 通过独立审查后，渲染 final working paper：
+通过独立审查的报告可以先生成部分工作稿。要生成完整稿，先检查所有必需目标和依赖，
+再为生成命令加上 `--complete`。
 
 ```bash
 co-math render-final --workspace workspace
+co-math check-gate --workspace workspace --gate project_completion
 ```
 
 输出位置是：
@@ -486,8 +490,8 @@ co-math render-final --workspace workspace
 workspace/final/working_paper.md
 ```
 
-这是 working paper，不是聊天总结。它应该保留 provenance、uncertainty、
-failed explorations 和 reviewer status。
+工作稿保留来源、不确定性、失败尝试和审阅状态。每次生成的版本及其来源都记录在
+`workspace/final/revisions/` 中。
 
 已有的 `working_paper.md` 默认会保留。只有明确需要替换时，才运行
 `co-math render-final --workspace workspace --overwrite`。
